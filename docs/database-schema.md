@@ -2,6 +2,8 @@
 
 This document describes the database design for the project: an offline UPI-style payment system where encrypted payment packets travel over a mesh and are settled by a backend when a bridge node gets connectivity.
 
+**Project goal:** see [`project-goal.md`](project-goal.md). The rebuild targets an interview-ready live demo where I show a QR code, a real other person pays from their phone over the internet, and the payment settles end to end. The schema and every next layer should support that flow.
+
 It covers:
 - the **current demo schema** (as implemented now), and
 - a **recommended “complete project” schema** for a from-scratch rebuild.
