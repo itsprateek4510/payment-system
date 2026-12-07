@@ -1,30 +1,23 @@
-# MeshPay (Android)
+# MeshPay — Offline Mesh + Shared Cloud UPI Android App
 
-An offline-first UPI mesh payment, QR settlement, and P2P store-and-forward relay application built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Room**, **WorkManager**, and **Google Nearby Connections**.
+MeshPay is a native Kotlin + Jetpack Compose Android application combining a **shared Firebase Firestore ledger**, **Google Sign-In**, a **live CameraX + ML Kit QR scanner**, and an **offline encrypted store-and-forward mesh relay** (Nearby Connections P2P + Hop QR).
 
-## Features
+## Core Flows
 
-- **Receiver Dashboard (`DashboardScreen`)**
-  - Admin session lock (`demo` / `demo123` default)
-  - Create single-settlement QR payment requests (`upimesh://pay/{paymentId}`) rendered with ZXing
-  - Live account balances (`alice@demo` ₹10,000.00, `bob@demo` ₹5,000.00, plus custom demo VPAs) and recent transactions
-- **Payer Checkout (`PayScreen`)**
-  - Open payment requests by ID, deep link (`upimesh://pay/{paymentId}`), or quick-select list
-  - Atomic single-settlement confirmation (idempotent by payment hash) or offline encrypted mesh fallback
-- **Offline Mesh Relay (`MeshRelayScreen`)**
-  - Hybrid **RSA-2048 OAEP (SHA-256) + AES-256-GCM** packet encryption matching `[256B RSA key][12B IV][AES-GCM ciphertext+tag]` and SHA-256 `packetHash`
-  - **Nearby Connections (`P2P_CLUSTER`)** foreground service (`MeshForegroundService`) for automatic Bluetooth/Wi-Fi Direct peer discovery and store-and-forward packet exchange
-  - Manual QR Hop sharing, JSON/URL packet import, simulated relay hops, and WorkManager background bridge upload
-  - Duplicate upload protection (`DUPLICATE_DROPPED`)
-- **Audit Trail & Node Config (`AuditConfigScreen`)**
-  - Switch seamlessly between the **On-Device Settlement Engine** (Room double-entry ledger) and a **Remote Spring Boot Backend** (`/api/public/server-key`, `/api/public/bridge/ingest`, `/api/admin/...`)
-  - Simulated Offline Mode toggle for live demos, double-entry `DEBIT`/`CREDIT` ledger inspector, bridge upload audit log, and demo data reset
+1. **Sign In & Auto Wallet Setup**:
+   - Sign in with Google on each phone (`CredentialManager` + Firebase Auth).
+   - Every phone connects to the same shared Firestore ledger (`ai-studio-android-payments-af9d61ea-e2c3-4aa2-9b32-fe368e726f94`) and gets a personal VPA (e.g. `yourname@meshpay`) seeded with `INR 10,000.00`.
+2. **Receive & Scan-to-Pay (Online)**:
+   - Phone B opens **Home** -> enters an amount -> taps **Generate Receive QR**.
+   - Phone A opens **Scan & Pay** -> taps **Scan QR with Camera** -> scans Phone B's QR -> taps **Pay Now**.
+   - Both phones see live balances and settled transaction updates immediately.
+3. **Offline Mesh Relay & Bridge Settlement (No Internet on Payer)**:
+   - While online once, each phone automatically caches the network RSA-2048 encryption key.
+   - Phone A goes offline (or enables **Offline Test Mode** in **Mesh Relay**), encrypts an offline payment (`RSA-2048-OAEP + AES-256-GCM`), and relays it to Phone B via **Nearby P2P Radio** (Bluetooth / Wi-Fi Direct) or by having Phone B scan the **Hop QR**.
+   - When Phone B is online (or reconnects), **Bridge Settle** (or background WorkManager) decrypts and settles the transaction atomically once via `idempotency_keys/{packetHash}` — duplicate uploads are safely returned as `DUPLICATE_DROPPED`.
 
-## Project Structure
+## Downloadable Debug APK
 
-- `app/src/main/java/com/upi/meshpay/crypto/MeshCryptoService.kt` — RSA-OAEP + AES-GCM wire encryption/decryption & SHA-256 packet hashing
-- `app/src/main/java/com/upi/meshpay/data/db/` — Room entities, DAOs, and `MeshPayDatabase`
-- `app/src/main/java/com/upi/meshpay/data/SettlementEngine.kt` — On-device atomic settlement, idempotency claims, and ledger auditing
-- `app/src/main/java/com/upi/meshpay/data/remote/RemoteBridgeApi.kt` — OkHttp client for optional remote backend sync
-- `app/src/main/java/com/upi/meshpay/mesh/` — `NearbyMeshManager`, `MeshForegroundService`, `BridgeUploadWorker`, `SyncScheduler`
-- `app/src/main/java/com/upi/meshpay/ui/` — Material 3 theme, `MeshPayViewModel`, Navigation Compose shell, and screens
+- **From Google AI Studio**: Use the **Settings -> Generate APK** menu or **Push to GitHub**.
+- **From GitHub**: After pushing to GitHub, `.github/workflows/build-apk.yml` builds `MeshPay-debug.apk` from source and publishes a direct download link under **Releases (`latest`)** as well as **Actions -> MeshPay-debug-apk**.
+

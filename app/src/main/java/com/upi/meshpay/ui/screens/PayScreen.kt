@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.upi.meshpay.R
 import com.upi.meshpay.ui.MeshPayUiState
 import com.upi.meshpay.ui.components.FeedbackBanner
+import com.upi.meshpay.ui.components.QrScannerDialog
 import com.upi.meshpay.ui.components.SectionCard
 import com.upi.meshpay.ui.components.StatusPill
 import com.upi.meshpay.ui.components.formatInr
@@ -59,18 +61,38 @@ fun PayScreen(
     state: MeshPayUiState,
     initialPaymentId: String?,
     onLoadPayment: (String) -> Unit,
-    onConfirmPayment: (paymentId: String, senderVpa: String, amount: Double) -> Unit,
+    onImportMeshQr: (String) -> Unit,
+    onConfirmPayment: (paymentId: String, senderVpa: String) -> Unit,
     onPayViaMesh: (senderVpa: String, receiverVpa: String, amount: Double) -> Unit,
     onNavigateToMesh: () -> Unit,
     onDismissBanner: () -> Unit
 ) {
     var lookupInput by remember(initialPaymentId) { mutableStateOf(initialPaymentId.orEmpty()) }
-    var senderVpa by remember { mutableStateOf(state.settings.ownerVpa.ifBlank { "alice@demo" }) }
+    var senderVpa by remember(state.primaryVpa) { mutableStateOf(state.primaryVpa) }
+    var showScanner by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialPaymentId) {
         if (!initialPaymentId.isNullOrBlank()) {
             onLoadPayment(initialPaymentId)
         }
+    }
+
+    if (showScanner) {
+        QrScannerDialog(
+            title = "Scan Payment QR",
+            subtitle = "Point camera at a MeshPay Receive QR or Hop QR",
+            onDismiss = { showScanner = false },
+            onScanned = { scanned ->
+                showScanner = false
+                if (scanned.contains("import=")) {
+                    onImportMeshQr(scanned)
+                    onNavigateToMesh()
+                } else {
+                    lookupInput = scanned
+                    onLoadPayment(scanned)
+                }
+            }
+        )
     }
 
     val activeReq = state.activePayRequest
@@ -86,7 +108,7 @@ fun PayScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.pay_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Open a payment request link/ID to confirm online settlement or dispatch via offline encrypted mesh.",
+                    "Scan any receiver's QR code with your camera to pay online or dispatch offline via Mesh.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -101,27 +123,37 @@ fun PayScreen(
             )
         }
 
-        // Lookup Card
+        // Camera Scan & Manual Lookup Card
         item {
             SectionCard {
-                Text("Lookup Payment Request", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { showScanner = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("open_qr_scanner_button")
+                ) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Scan QR with Camera", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = lookupInput,
                     onValueChange = { lookupInput = it },
-                    label = { Text("Payment ID or upimesh://pay/... link") },
+                    label = { Text("Or paste Payment ID / upimesh://pay/... link") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("pay_lookup_input")
                 )
                 Spacer(Modifier.height(10.dp))
-                Button(
+                OutlinedButton(
                     onClick = { onLoadPayment(lookupInput) },
-                    enabled = state.busyTag != "load_pay",
+                    enabled = state.busyTag != "load_pay" && lookupInput.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("load_payment_button")
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Load Payment Request")
+                    Text(if (state.busyTag == "load_pay") "Loading..." else "Load Payment Request")
                 }
             }
         }
@@ -135,7 +167,7 @@ fun PayScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StatusPill("SECURE PAY LINK")
+                        StatusPill("CHECKOUT")
                         StatusPill(activeReq.status)
                     }
                     Spacer(Modifier.height(14.dp))
@@ -198,7 +230,7 @@ fun PayScreen(
                                 Column {
                                     Text("Payment Settled Once", color = StatusOkText, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "Settled at ${formatTime(activeReq.settledAt)}. Duplicate confirmations are safely blocked.",
+                                        "Settled at ${formatTime(activeReq.settledAt)}. Duplicate confirmations are blocked.",
                                         color = StatusOkText,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -212,7 +244,7 @@ fun PayScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                     } else {
-                        Text("Pay from VPA (Sender)", style = MaterialTheme.typography.labelLarge)
+                        Text("Pay from Your Wallet", style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(6.dp))
                         if (state.accounts.isNotEmpty()) {
                             Row(
@@ -232,21 +264,22 @@ fun PayScreen(
                         OutlinedTextField(
                             value = senderVpa,
                             onValueChange = { senderVpa = it },
-                            label = { Text("Sender VPA") },
+                            label = { Text("Your Sender VPA") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("pay_sender_vpa_input")
                         )
                         Spacer(Modifier.height(14.dp))
                         Button(
-                            onClick = { onConfirmPayment(activeReq.paymentId, senderVpa, activeReq.amount) },
-                            enabled = state.busyTag != "confirm_pay" && senderVpa.isNotBlank(),
+                            onClick = { onConfirmPayment(activeReq.paymentId, senderVpa) },
+                            enabled = state.busyTag != "confirm_pay" && senderVpa.isNotBlank() && !state.settings.simulatedOffline,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("confirm_pay_button")
                         ) {
                             Icon(Icons.Default.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 if (state.busyTag == "confirm_pay") "Settling..."
-                                else "Pay ${formatInr(activeReq.amount)}"
+                                else if (state.settings.simulatedOffline) "Online Pay Paused (Offline Mode)"
+                                else "Pay ${formatInr(activeReq.amount)} Now"
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -260,7 +293,7 @@ fun PayScreen(
                         ) {
                             Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Offline? Send via Encrypted Mesh")
+                            Text("No Internet? Send via Offline Mesh")
                         }
                     }
                 }
@@ -270,7 +303,7 @@ fun PayScreen(
         // Quick pick from recent QR requests
         if (state.paymentRequests.isNotEmpty()) {
             item {
-                Text("Available Payment Requests", style = MaterialTheme.typography.titleMedium)
+                Text("Recent Payment Requests", style = MaterialTheme.typography.titleMedium)
             }
             items(state.paymentRequests, key = { it.paymentId }) { req ->
                 Surface(

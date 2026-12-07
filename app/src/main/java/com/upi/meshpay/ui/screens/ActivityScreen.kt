@@ -16,14 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,10 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.upi.meshpay.R
-import com.upi.meshpay.data.NodeMode
 import com.upi.meshpay.ui.MeshPayUiState
 import com.upi.meshpay.ui.components.FeedbackBanner
 import com.upi.meshpay.ui.components.SectionCard
@@ -56,28 +51,14 @@ import com.upi.meshpay.ui.components.formatTime
 import com.upi.meshpay.ui.theme.MonoFontFamily
 
 @Composable
-fun AuditConfigScreen(
+fun ActivityScreen(
     state: MeshPayUiState,
-    onSetNodeMode: (NodeMode) -> Unit,
-    onSaveConfig: (
-        deviceLabel: String,
-        ownerVpa: String,
-        serverUrl: String,
-        bridgeKey: String,
-        adminUser: String,
-        adminPass: String
-    ) -> Unit,
-    onFetchPublicKey: () -> Unit,
-    onRegenerateLocalKeys: () -> Unit,
-    onResetDemoData: () -> Unit,
+    onSaveDeviceLabel: (String) -> Unit,
+    onSyncNetworkKey: () -> Unit,
+    onSignOut: () -> Unit,
     onDismissBanner: () -> Unit
 ) {
     var deviceLabel by remember(state.settings.deviceLabel) { mutableStateOf(state.settings.deviceLabel) }
-    var ownerVpa by remember(state.settings.ownerVpa) { mutableStateOf(state.settings.ownerVpa) }
-    var serverUrl by remember(state.settings.serverBaseUrl) { mutableStateOf(state.settings.serverBaseUrl) }
-    var bridgeKey by remember(state.settings.bridgeKey) { mutableStateOf(state.settings.bridgeKey) }
-    var adminUser by remember(state.settings.adminUsername) { mutableStateOf(state.settings.adminUsername) }
-    var adminPass by remember { mutableStateOf("demo123") }
     var auditTab by remember { mutableIntStateOf(0) }
 
     LazyColumn(
@@ -89,7 +70,7 @@ fun AuditConfigScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.ledger_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Configure settlement mode (On-Device vs Remote Spring Boot), node identity, and inspect double-entry audit trails.",
+                    "Double-entry ledger audit trail, bridge settlement events, and device hop identity.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -104,122 +85,61 @@ fun AuditConfigScreen(
             )
         }
 
-        // Settlement Mode Card
+        // Device & Account Card
         item {
             SectionCard {
-                Text("Settlement Mode", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Use On-Device Engine for standalone offline/interview demos, or connect to a live Spring Boot backend URL.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(
-                        selected = state.settings.nodeMode == NodeMode.LOCAL,
-                        onClick = { onSetNodeMode(NodeMode.LOCAL) },
-                        leadingIcon = { Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Local Engine") },
-                        modifier = Modifier.weight(1f).testTag("mode_local_chip")
-                    )
-                    FilterChip(
-                        selected = state.settings.nodeMode == NodeMode.REMOTE,
-                        onClick = { onSetNodeMode(NodeMode.REMOTE) },
-                        leadingIcon = { Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Remote Server") },
-                        modifier = Modifier.weight(1f).testTag("mode_remote_chip")
-                    )
-                }
-            }
-        }
-
-        // Device & Backend Config Card
-        item {
-            SectionCard {
-                Text("Node Identity & Bridge Endpoint", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = deviceLabel,
-                        onValueChange = { deviceLabel = it },
-                        label = { Text("Device Hop Label") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("config_device_label_input")
-                    )
-                    OutlinedTextField(
-                        value = ownerVpa,
-                        onValueChange = { ownerVpa = it },
-                        label = { Text("Default Owner VPA") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("config_owner_vpa_input")
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it },
-                    label = { Text("Remote Backend URL (for Remote mode)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("config_server_url_input")
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = bridgeKey,
-                    onValueChange = { bridgeKey = it },
-                    label = { Text("X-Bridge-Key (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("config_bridge_key_input")
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = adminUser,
-                        onValueChange = { adminUser = it },
-                        label = { Text("Admin User") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = adminPass,
-                        onValueChange = { adminPass = it },
-                        label = { Text("Admin Password") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(state.user?.displayName ?: "Signed-In User", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            state.user?.email ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    StatusPill(if (state.settings.isKeyCached) "KEY READY" else "KEY MISSING")
                 }
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = deviceLabel,
+                    onValueChange = { deviceLabel = it },
+                    label = { Text("Device Hop Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("config_device_label_input")
+                )
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = { onSaveConfig(deviceLabel, ownerVpa, serverUrl, bridgeKey, adminUser, adminPass) },
+                        onClick = { onSaveDeviceLabel(deviceLabel) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_config_button")
                     ) {
                         Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Save Config")
+                        Text("Save Name")
                     }
                     OutlinedButton(
-                        onClick = {
-                            if (state.settings.nodeMode == NodeMode.REMOTE) onFetchPublicKey()
-                            else onRegenerateLocalKeys()
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("rotate_or_fetch_key_button")
+                        onClick = onSyncNetworkKey,
+                        enabled = state.busyTag != "key",
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("sync_key_button")
                     ) {
                         Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (state.settings.nodeMode == NodeMode.REMOTE) "Fetch Key" else "Rotate RSA Key")
+                        Text("Sync Key")
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
-                    onClick = onResetDemoData,
+                    onClick = onSignOut,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reset_demo_data_button")
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("activity_sign_out_button")
                 ) {
-                    Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Reset Demo Data (Re-seed Alice & Bob)")
+                    Text("Sign Out")
                 }
             }
         }
@@ -236,7 +156,7 @@ fun AuditConfigScreen(
                 Tab(
                     selected = auditTab == 1,
                     onClick = { auditTab = 1 },
-                    text = { Text("Bridge Uploads (${state.bridgeUploads.size})") },
+                    text = { Text("Bridge Log (${state.bridgeUploads.size})") },
                     modifier = Modifier.testTag("tab_bridge_uploads")
                 )
             }

@@ -12,7 +12,7 @@ class BridgeUploadWorker(
 
     override suspend fun doWork(): Result {
         val container = AppContainer.get(applicationContext)
-        if (container.settings.simulatedOffline) {
+        if (container.settings.simulatedOffline || container.authRepository.currentUser == null) {
             return Result.success()
         }
         val (handled, total) = container.repository.uploadAllPending()

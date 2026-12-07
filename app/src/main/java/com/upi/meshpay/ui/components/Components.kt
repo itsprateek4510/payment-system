@@ -262,91 +262,43 @@ fun QrBitmapBox(
 }
 
 @Composable
-fun AdminLoginDialog(
-    defaultUsername: String,
-    onDismiss: () -> Unit,
-    onLogin: (String, String) -> Unit
-) {
-    var username by remember { mutableStateOf(defaultUsername) }
-    var password by remember { mutableStateOf("demo123") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Lock, contentDescription = "Admin authentication") },
-        title = { Text("Admin Login") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Authenticate to create QR payment requests and manage balances. Default demo: demo / demo123.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("Username") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("admin_username_input")
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("admin_password_input")
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onLogin(username, password) },
-                modifier = Modifier.testTag("admin_login_submit_button")
-            ) {
-                Text("Sign In")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
-
-@Composable
 fun AddAccountDialog(
     onDismiss: () -> Unit,
     onCreate: (vpa: String, holderName: String, balance: String) -> Unit
 ) {
-    var vpa by remember { mutableStateOf("charlie@demo") }
-    var name by remember { mutableStateOf("Charlie") }
-    var balance by remember { mutableStateOf("2500") }
+    var vpa by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var balance by remember { mutableStateOf("5000") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.PersonAdd, contentDescription = "Add demo VPA account") },
-        title = { Text("Add Demo VPA Account") },
+        icon = { Icon(Icons.Default.PersonAdd, contentDescription = "Add VPA wallet") },
+        title = { Text("Create Additional VPA") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Create another wallet VPA under your account (useful for business/merchant QRs or solo testing).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedTextField(
                     value = vpa,
                     onValueChange = { vpa = it },
-                    label = { Text("VPA (e.g. charlie@demo)") },
+                    label = { Text("VPA (e.g. shop@meshpay)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("new_account_vpa_input")
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Account Holder Name") },
+                    label = { Text("Display Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("new_account_name_input")
                 )
                 OutlinedTextField(
                     value = balance,
                     onValueChange = { balance = it },
-                    label = { Text("Initial Balance (INR)") },
+                    label = { Text("Starting Balance (INR, max 50,000)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("new_account_balance_input")
@@ -356,9 +308,10 @@ fun AddAccountDialog(
         confirmButton = {
             Button(
                 onClick = { onCreate(vpa, name, balance) },
+                enabled = vpa.contains("@") && name.isNotBlank(),
                 modifier = Modifier.testTag("create_account_confirm_button")
             ) {
-                Text("Create Account")
+                Text("Create Wallet")
             }
         },
         dismissButton = {

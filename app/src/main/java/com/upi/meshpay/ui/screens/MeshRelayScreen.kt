@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,19 +24,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EnhancedEncryption
-import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +71,7 @@ import com.upi.meshpay.data.db.MeshPacketEntity
 import com.upi.meshpay.ui.MeshPayUiState
 import com.upi.meshpay.ui.components.FeedbackBanner
 import com.upi.meshpay.ui.components.QrBitmapBox
+import com.upi.meshpay.ui.components.QrScannerDialog
 import com.upi.meshpay.ui.components.SectionCard
 import com.upi.meshpay.ui.components.StatusPill
 import com.upi.meshpay.ui.components.formatInr
@@ -79,11 +81,10 @@ import com.upi.meshpay.ui.theme.MonoFontFamily
 fun MeshRelayScreen(
     state: MeshPayUiState,
     initialImportUrl: String?,
-    onFetchPublicKey: () -> Unit,
+    onSyncNetworkKey: () -> Unit,
     onCreatePacket: (senderVpa: String, receiverVpa: String, amount: String) -> Unit,
     onSelectPacket: (packetHash: String) -> Unit,
     onImportPacket: (rawText: String) -> Unit,
-    onSimulateHop: (packetHash: String, relayLabel: String) -> Unit,
     onUploadPacket: (packetHash: String) -> Unit,
     onUploadAllPending: () -> Unit,
     onDeletePacket: (packetHash: String) -> Unit,
@@ -97,12 +98,12 @@ fun MeshRelayScreen(
 ) {
     val clipboard = LocalClipboardManager.current
 
-    var senderVpa by remember { mutableStateOf(state.settings.ownerVpa.ifBlank { "alice@demo" }) }
-    var receiverVpa by remember { mutableStateOf("bob@demo") }
+    var senderVpa by remember(state.primaryVpa) { mutableStateOf(state.primaryVpa) }
+    var receiverVpa by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("50") }
-    var relayLabel by remember { mutableStateOf("relay-phone-2") }
     var importText by remember { mutableStateOf("") }
     var showRadioLog by remember { mutableStateOf(false) }
+    var showHopScanner by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialImportUrl) {
         if (!initialImportUrl.isNullOrBlank()) {
@@ -110,10 +111,25 @@ fun MeshRelayScreen(
         }
     }
 
+    if (showHopScanner) {
+        QrScannerDialog(
+            title = "Scan Mesh Hop QR",
+            subtitle = "Point camera at an offline Mesh Hop QR shown on another phone",
+            onDismiss = { showHopScanner = false },
+            onScanned = { scanned ->
+                showHopScanner = false
+                if (scanned.contains("import=") || scanned.trim().startsWith("{")) {
+                    onImportPacket(scanned)
+                } else {
+                    importText = scanned
+                }
+            }
+        )
+    }
+
     val meshPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        // Even if some optional permissions are declined, start Nearby service and surface radio log if blocked
         if (results.values.any { it } || results.isEmpty()) {
             onStartMesh()
         }
@@ -149,7 +165,7 @@ fun MeshRelayScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(152.dp)
+                    .height(148.dp)
                     .clip(MaterialTheme.shapes.large)
             ) {
                 Image(
@@ -165,7 +181,7 @@ fun MeshRelayScreen(
                             Brush.verticalGradient(
                                 listOf(
                                     Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.78f)
+                                    Color.Black.copy(alpha = 0.8f)
                                 )
                             )
                         )
@@ -179,10 +195,9 @@ fun MeshRelayScreen(
                             color = Color.White
                         )
                         Text(
-                            text = "Node: ${state.settings.deviceLabel} • RSA-OAEP + AES-256-GCM",
+                            text = "Encrypt offline → Hop via Bluetooth/QR → Any online phone settles once",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontFamily = MonoFontFamily
+                            color = Color.White.copy(alpha = 0.92f)
                         )
                     }
                 }
@@ -197,7 +212,7 @@ fun MeshRelayScreen(
             )
         }
 
-        // Offline Mode + Key Cache Status
+        // Offline Test Mode + Key Status
         item {
             SectionCard {
                 Row(
@@ -205,16 +220,20 @@ fun MeshRelayScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             Icons.Default.WifiOff,
-                            contentDescription = "Offline toggle",
+                            contentDescription = "Offline test mode",
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Column {
-                            Text("Simulate Offline Mode", style = MaterialTheme.typography.titleMedium)
+                            Text("Offline Test Mode", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Pause bridge uploads to test store-and-forward",
+                                "Pause auto cloud bridge to test offline packet hopping",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -233,17 +252,19 @@ fun MeshRelayScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatusPill(if (state.settings.isKeyCached) "CACHED" else "MISSING")
+                        StatusPill(if (state.settings.isKeyCached) "KEY READY" else "KEY MISSING")
                         StatusPill(if (state.settings.simulatedOffline) "OFFLINE" else "ONLINE")
                     }
-                    OutlinedButton(
-                        onClick = onFetchPublicKey,
-                        enabled = state.busyTag != "key",
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("fetch_server_key_button")
-                    ) {
-                        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (state.busyTag == "key") "Fetching..." else "Cache Key")
+                    if (!state.settings.isKeyCached) {
+                        OutlinedButton(
+                            onClick = onSyncNetworkKey,
+                            enabled = state.busyTag != "key",
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("sync_mesh_key_button")
+                        ) {
+                            Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (state.busyTag == "key") "Syncing..." else "Sync Key")
+                        }
                     }
                 }
             }
@@ -261,11 +282,11 @@ fun MeshRelayScreen(
                         Icon(Icons.Default.Podcasts, contentDescription = "Nearby mesh radio", tint = MaterialTheme.colorScheme.primary)
                         Text("Nearby P2P Radio", style = MaterialTheme.typography.titleMedium)
                     }
-                    StatusPill(if (state.meshRunning) "MESH ON" else "OFFLINE")
+                    StatusPill(if (state.meshRunning) "MESH ON" else "IDLE")
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Auto-discovers nearby phones over Bluetooth & Wi-Fi Direct (P2P_CLUSTER) with zero internet.",
+                    "Turn on Bluetooth & Location on both phones to auto-relay packets over Wi-Fi Direct / Bluetooth without internet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -327,18 +348,33 @@ fun MeshRelayScreen(
         // Create Encrypted Offline Packet
         item {
             SectionCard {
-                Text("Create Encrypted Packet (Offline)", style = MaterialTheme.typography.titleLarge)
+                Text("Send Offline Encrypted Payment", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Encrypts {senderVpa, receiverVpa, amount, nonce, signedAt} locally with cached RSA-2048 public key.",
+                    "Creates an RSA-2048 + AES-256-GCM encrypted packet ready to hop offline.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
+                if (state.accounts.size > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.accounts.forEach { acc ->
+                            FilterChip(
+                                selected = senderVpa.equals(acc.vpa, true),
+                                onClick = { senderVpa = acc.vpa },
+                                label = { Text(acc.vpa, fontFamily = MonoFontFamily) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
                 OutlinedTextField(
                     value = senderVpa,
                     onValueChange = { senderVpa = it },
-                    label = { Text("Sender VPA") },
+                    label = { Text("From Sender VPA") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("mesh_sender_vpa_input")
                 )
@@ -347,7 +383,7 @@ fun MeshRelayScreen(
                     OutlinedTextField(
                         value = receiverVpa,
                         onValueChange = { receiverVpa = it },
-                        label = { Text("Receiver VPA") },
+                        label = { Text("To Receiver VPA") },
                         singleLine = true,
                         modifier = Modifier.weight(1.3f).testTag("mesh_receiver_vpa_input")
                     )
@@ -364,27 +400,27 @@ fun MeshRelayScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = { onCreatePacket(senderVpa, receiverVpa, amount) },
-                        enabled = state.busyTag != "encrypt",
+                        enabled = state.busyTag != "encrypt" && senderVpa.isNotBlank() && receiverVpa.isNotBlank(),
                         modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("create_mesh_packet_button")
                     ) {
                         Icon(Icons.Default.EnhancedEncryption, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (state.busyTag == "encrypt") "Encrypting..." else "Encrypt Packet")
+                        Text(if (state.busyTag == "encrypt") "Encrypting..." else "Encrypt Offline")
                     }
                     OutlinedButton(
                         onClick = onUploadAllPending,
-                        enabled = state.busyTag != "upload_all",
+                        enabled = state.busyTag != "upload_all" && !state.settings.simulatedOffline,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("upload_all_pending_button")
                     ) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Upload All")
+                        Text("Settle All")
                     }
                 }
             }
         }
 
-        // Selected Packet Hop & Transfer Card
+        // Selected Packet Hop QR & Bridge Card
         if (selected != null) {
             item {
                 val shareUrl = remember(selected.packetHash, selected.hopCount, selected.hopsJson) {
@@ -399,9 +435,15 @@ fun MeshRelayScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Packet Hop & Bridge", style = MaterialTheme.typography.titleLarge)
+                        Text("Hop QR & Cloud Bridge", style = MaterialTheme.typography.titleLarge)
                         StatusPill(selected.status)
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Scan this QR from another phone (offline or online) to hop or settle this packet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Spacer(Modifier.height(10.dp))
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -410,7 +452,7 @@ fun MeshRelayScreen(
                         QrBitmapBox(
                             payload = shareUrl,
                             contentDescription = "Mesh packet hop QR for ${selected.packetId}",
-                            sizeDp = 180
+                            sizeDp = 196
                         )
                     }
                     Spacer(Modifier.height(10.dp))
@@ -429,37 +471,6 @@ fun MeshRelayScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        "SHA-256: ${selected.packetHash.take(28)}...",
-                        fontFamily = MonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-
-                    // Simulate Hop row
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = relayLabel,
-                            onValueChange = { relayLabel = it },
-                            label = { Text("Relay Node Label") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("relay_node_input")
-                        )
-                        OutlinedButton(
-                            onClick = { onSimulateHop(selected.packetHash, relayLabel) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("simulate_hop_button")
-                        ) {
-                            Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("+Hop")
-                        }
-                    }
-
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
@@ -472,14 +483,14 @@ fun MeshRelayScreen(
                         }
                         Button(
                             onClick = { onUploadPacket(selected.packetHash) },
-                            enabled = state.busyTag != selected.packetHash,
+                            enabled = state.busyTag != selected.packetHash && !state.settings.simulatedOffline,
                             modifier = Modifier.weight(1.2f).heightIn(min = 48.dp).testTag("upload_bridge_button")
                         ) {
                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (selected.status == "SETTLED") "Re-upload (Test Dup)"
-                                else "Bridge Upload"
+                                if (selected.status == "SETTLED") "Test Replay"
+                                else "Bridge Settle"
                             )
                         }
                     }
@@ -487,38 +498,46 @@ fun MeshRelayScreen(
             }
         }
 
-        // Import Packet Hop Card
+        // Scan / Import Hop Packet Card
         item {
             SectionCard {
-                Text("Import Hop Packet", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(6.dp))
+                Text("Receive Hop Packet", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { showHopScanner = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("scan_hop_qr_button")
+                ) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Scan Hop QR with Camera")
+                }
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = importText,
                     onValueChange = { importText = it },
-                    label = { Text("Paste Packet JSON or upimesh://mesh?import=... link") },
+                    label = { Text("Or paste Packet JSON / upimesh://mesh?import=...") },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth().testTag("import_packet_input")
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = {
                         onImportPacket(importText)
                         importText = ""
                     },
+                    enabled = importText.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("import_packet_button")
                 ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Import Packet onto This Device")
+                    Text("Import Packet")
                 }
             }
         }
 
-        // Store-and-forward Inbox/Outbox
+        // Local Store-and-Forward Outbox
         item {
             Text(
-                "Local Packet Inbox/Outbox (${state.packets.size})",
+                "Mesh Packet Queue (${state.packets.size})",
                 style = MaterialTheme.typography.titleLarge
             )
         }
@@ -527,7 +546,7 @@ fun MeshRelayScreen(
             item {
                 SectionCard {
                     Text(
-                        "No packets stored locally yet. Encrypt a packet above or receive one from a nearby peer.",
+                        "No packets in local queue yet. Encrypt a payment offline or receive one via Nearby / Hop QR.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -581,9 +600,10 @@ fun MeshRelayScreen(
                         ) {
                             TextButton(
                                 onClick = { onUploadPacket(pkt.packetHash) },
+                                enabled = !state.settings.simulatedOffline,
                                 modifier = Modifier.testTag("packet_upload_${pkt.packetId}")
                             ) {
-                                Text(if (pkt.status == "SETTLED") "Test Duplicate" else "Upload")
+                                Text(if (pkt.status == "SETTLED") "Test Replay" else "Bridge Settle")
                             }
                             IconButton(
                                 onClick = { onDeletePacket(pkt.packetHash) },
