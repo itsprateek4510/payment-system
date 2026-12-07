@@ -18,18 +18,22 @@ jobs:
         run: rm -rf .gradle
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -n "$SDK_DIR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Restore Firebase Config & Signing Keystore
         env:
@@ -43,8 +47,9 @@ jobs:
               else
                 printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\n\r ' | base64 -d > app/google-services.json
               fi
+              python3 -m json.tool app/google-services.json > /dev/null
             else
-              echo "::error::Missing app/google-services.json. Add GitHub Actions secret GOOGLE_SERVICES_JSON (paste app/google-services.json from AI Studio or Firebase Console)."
+              echo "::error::Missing GitHub secret GOOGLE_SERVICES_JSON. Add it under GitHub repo Settings -> Secrets and variables -> Actions using app/google-services.json."
               exit 1
             fi
           fi
