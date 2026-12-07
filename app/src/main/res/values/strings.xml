@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MeshPay</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_pay">Pay</string>
+    <string name="nav_mesh">Mesh Relay</string>
+    <string name="nav_ledger">Audit &amp; Config</string>
+    <string name="dashboard_title">Receiver Dashboard</string>
+    <string name="dashboard_subtitle">Create QR requests, monitor balances, and verify single-settlement ledger updates.</string>
+    <string name="mesh_title">Offline Mesh Relay</string>
+    <string name="mesh_subtitle">Encrypt payment packets locally, hop device-to-device via Nearby radios or QR, and settle once via bridge.</string>
+    <string name="pay_title">Pay Request</string>
+    <string name="ledger_title">Audit Trail &amp; Node</string>
+    <string name="notif_channel_name">Mesh Relay Service</string>
+    <string name="notif_channel_desc">Keeps offline peer discovery and store-and-forward packet relay active.</string>
+</resources>

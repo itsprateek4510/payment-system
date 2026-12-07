@@ -1,0 +1,8 @@
+{
+  "name": "MeshPay",
+  "description": "Offline-first UPI mesh payment, QR settlement, and P2P store-and-forward relay app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
