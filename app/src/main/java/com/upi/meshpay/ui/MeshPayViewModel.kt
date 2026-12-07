@@ -36,6 +36,7 @@ data class MeshPayUiState(
     val isSigningIn: Boolean = false,
     val isBootstrapping: Boolean = false,
     val authError: String? = null,
+    val signingSha1: String? = null,
     val settings: NodeSettingsSnapshot,
     val accounts: List<AccountEntity> = emptyList(),
     val paymentRequests: List<PaymentRequestEntity> = emptyList(),
@@ -73,6 +74,7 @@ class MeshPayViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(
         MeshPayUiState(
             user = authRepo.currentUser,
+            signingSha1 = authRepo.getAppSigningSha1(),
             settings = settings.snapshot.value
         )
     )
@@ -198,11 +200,16 @@ class MeshPayViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(isSigningIn = true, authError = null) }
         when (val result = authRepo.signInWithGoogle(activityContext)) {
             is AuthSignInResult.Success -> _state.update { it.copy(isSigningIn = false, authError = null) }
-            is AuthSignInResult.Cancelled -> _state.update { it.copy(isSigningIn = false) }
+            is AuthSignInResult.Cancelled -> _state.update {
+                it.copy(
+                    isSigningIn = false,
+                    authError = "Google Sign-In did not complete. If no account chooser appeared, register this APK's SHA-1 fingerprint below in Firebase Console."
+                )
+            }
             is AuthSignInResult.NoCredential -> _state.update {
                 it.copy(
                     isSigningIn = false,
-                    authError = "No Google account found on this device. Add a Google account in Settings to continue."
+                    authError = "No Google credential returned. Confirm a Google account is signed in on this phone and add this APK's SHA-1 fingerprint below in Firebase Console."
                 )
             }
             is AuthSignInResult.Error -> _state.update { it.copy(isSigningIn = false, authError = result.message) }
@@ -215,6 +222,7 @@ class MeshPayViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             MeshPayUiState(
                 user = null,
+                signingSha1 = authRepo.getAppSigningSha1(),
                 settings = settings.snapshot.value
             )
         }

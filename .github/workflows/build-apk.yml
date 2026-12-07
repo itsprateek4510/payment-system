@@ -35,6 +35,12 @@ jobs:
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
+      - name: Cache Signing Keystore Across Runs
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: meshpay-debug-keystore-v1
+
       - name: Restore Firebase Config & Signing Keystore
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -54,10 +60,10 @@ jobs:
             fi
           fi
 
-          if [ ! -f debug.keystore ]; then
-            if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-              printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > debug.keystore
-            elif [ -f debug.keystore.base64 ]; then
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
               tr -d '\n\r ' < debug.keystore.base64 | base64 -d > debug.keystore
             else
               keytool -genkeypair -noprompt \
@@ -86,11 +92,11 @@ jobs:
           name: MeshPay-debug-apk
           path: MeshPay-debug.apk
 
-      - name: Publish Direct Download Release
+      - name: Publish New GitHub Release
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: MeshPay Latest Debug APK
-          body: Latest MeshPay Android APK built automatically from source (Firebase Firestore + Google Sign-In + CameraX QR Scanner + Nearby Mesh).
+          tag_name: v1.0.${{ github.run_number }}
+          name: MeshPay v1.0.${{ github.run_number }} Debug APK
+          body: MeshPay Android APK (Firebase Firestore + Google Sign-In with SHA-1 diagnostics + CameraX QR Scanner + Nearby Mesh).
           files: MeshPay-debug.apk

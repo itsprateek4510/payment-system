@@ -90,6 +90,7 @@ fun MeshPayAppRoot(
         SignInScreen(
             isSigningIn = state.isSigningIn,
             errorMessage = state.authError,
+            signingSha1 = state.signingSha1,
             onSignInClick = { vm.signInWithGoogle(context) },
             onDismissError = vm::clearAuthError
         )
