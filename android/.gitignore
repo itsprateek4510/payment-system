@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+/build/
+/app/build/
+/.build-outputs/
+local.properties
+*-debug.log

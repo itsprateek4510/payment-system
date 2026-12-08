@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Shared mesh network RSA-2048 configuration for offline packet encryption and bridge verification.",
+      "type": "object",
+      "properties": {
+        "publicKey": {
+          "type": "string",
+          "description": "Base64 X.509 RSA-2048 public key."
+        },
+        "privateKey": {
+          "type": "string",
+          "description": "Base64 PKCS#8 RSA-2048 private key used by authenticated bridge nodes."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID that initialized the network config."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["publicKey", "privateKey", "createdByUid", "createdAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "VPA wallet account stored in the shared cloud ledger, keyed by deterministic VPA slug.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner."
+        },
+        "vpa": {
+          "type": "string",
+          "description": "Virtual Payment Address (e.g., prateek@meshpay)."
+        },
+        "holderName": {
+          "type": "string",
+          "description": "Display name of the wallet holder."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Current wallet balance in INR."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"],
+          "description": "ISO currency code."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "FROZEN"],
+          "description": "Account status."
+        },
+        "lastTxId": {
+          "type": "string",
+          "description": "Most recent atomic settlement transaction ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["ownerUid", "vpa", "holderName", "balance", "currency", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "Scannable single-settlement QR payment request.",
+      "type": "object",
+      "properties": {
+        "receiverUid": { "type": "string" },
+        "receiverAccountId": { "type": "string" },
+        "receiverVpa": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "note": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "SETTLED", "EXPIRED", "CANCELLED"]
+        },
+        "qrPayload": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderVpa": { "type": "string" },
+        "settledTransactionId": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "expiresAt": {
+          "type": "number",
+          "description": "Epoch milliseconds expiry time."
+        },
+        "settledAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "receiverUid",
+        "receiverAccountId",
+        "receiverVpa",
+        "receiverName",
+        "amount",
+        "currency",
+        "status",
+        "qrPayload",
+        "participantUids",
+        "createdAt",
+        "expiresAt"
+      ]
+    },
+    "IdempotencyKey": {
+      "title": "IdempotencyKey",
+      "description": "Immutable idempotency claim preventing duplicate settlement of any packetHash or paymentId.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "state": { "type": "string", "enum": ["SETTLED"] },
+        "settlementType": { "type": "string", "enum": ["DIRECT_QR", "MESH_BRIDGE"] },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["ownerUid", "state", "settlementType", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable settled payment record visible to sender, receiver, and bridge participant.",
+      "type": "object",
+      "properties": {
+        "packetHash": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "receiverUid": { "type": "string" },
+        "senderVpa": { "type": "string" },
+        "receiverVpa": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "status": { "type": "string", "enum": ["SETTLED"] },
+        "settlementType": { "type": "string", "enum": ["DIRECT_QR", "MESH_BRIDGE"] },
+        "bridgeUid": { "type": "string" },
+        "bridgeLabel": { "type": "string" },
+        "hopCount": { "type": "integer" },
+        "participantUids": { "type": "array" },
+        "signedAt": { "type": "number" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "packetHash",
+        "senderUid",
+        "receiverUid",
+        "senderVpa",
+        "receiverVpa",
+        "amount",
+        "currency",
+        "status",
+        "settlementType",
+        "bridgeUid",
+        "bridgeLabel",
+        "hopCount",
+        "participantUids",
+        "signedAt",
+        "createdAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable double-entry debit or credit record scoped to the account owner.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "accountVpa": { "type": "string" },
+        "direction": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["ownerUid", "transactionId", "accountVpa", "direction", "amount", "balanceAfter", "createdAt"]
+    },
+    "BridgeUpload": {
+      "title": "BridgeUpload",
+      "description": "Bridge ingestion audit event recorded by the uploading bridge node.",
+      "type": "object",
+      "properties": {
+        "bridgeUid": { "type": "string" },
+        "packetHash": { "type": "string" },
+        "bridgeNodeLabel": { "type": "string" },
+        "hopCount": { "type": "integer" },
+        "result": {
+          "type": "string",
+          "enum": ["SETTLED", "DUPLICATE_DROPPED", "INVALID", "REJECTED"]
+        },
+        "errorReason": { "type": "string" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["bridgeUid", "packetHash", "bridgeNodeLabel", "hopCount", "result", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Shared mesh network RSA key configuration."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "User VPA wallets keyed by VPA document slug."
+    },
+    "/payment_requests/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Scannable QR payment requests."
+    },
+    "/idempotency_keys/{keyHash}": {
+      "schema": { "$ref": "#/entities/IdempotencyKey" },
+      "description": "Single-settlement idempotency lock records."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Settled payment transactions."
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Double-entry ledger entries scoped per ownerUid."
+    },
+    "/bridge_uploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/BridgeUpload" },
+      "description": "Bridge upload audit log scoped per bridgeUid."
+    }
+  }
+}

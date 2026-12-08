@@ -1,0 +1,299 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.publicKey is string && data.publicKey.size() >= 32 && data.publicKey.size() <= 2048 &&
+             data.privateKey is string && data.privateKey.size() >= 32 && data.privateKey.size() <= 4096 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAccount(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.vpa is string && data.vpa.size() >= 3 && data.vpa.size() <= 64 &&
+             data.holderName is string && data.holderName.size() >= 1 && data.holderName.size() <= 80 &&
+             (data.balance is float || data.balance is int) && data.balance >= 0.0 && data.balance <= 1000000.0 &&
+             data.currency == 'INR' &&
+             data.status in ['ACTIVE', 'FROZEN'] &&
+             (!('lastTxId' in data) || data.lastTxId == null || (data.lastTxId is string && isValidId(data.lastTxId))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isDebitMatchingTx(oldAcc, newAcc, txData) {
+      return txData.senderVpa == oldAcc.vpa &&
+             txData.senderUid == oldAcc.ownerUid &&
+             newAcc.balance >= 0.0 &&
+             math.abs(newAcc.balance - (oldAcc.balance - txData.amount)) < 0.01 &&
+             (txData.settlementType == 'MESH_BRIDGE' || request.auth.uid == oldAcc.ownerUid);
+    }
+
+    function isCreditMatchingTx(oldAcc, newAcc, txData) {
+      return txData.receiverVpa == oldAcc.vpa &&
+             txData.receiverUid == oldAcc.ownerUid &&
+             math.abs(newAcc.balance - (oldAcc.balance + txData.amount)) < 0.01;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.receiverUid is string && data.receiverUid.size() >= 1 && data.receiverUid.size() <= 128 &&
+             data.receiverAccountId is string && isValidId(data.receiverAccountId) &&
+             data.receiverVpa is string && data.receiverVpa.size() >= 3 && data.receiverVpa.size() <= 64 &&
+             data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 80 &&
+             (data.amount is float || data.amount is int) && data.amount > 0.0 && data.amount <= 1000000.0 &&
+             data.currency == 'INR' &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 140)) &&
+             data.status in ['PENDING', 'SETTLED', 'EXPIRED', 'CANCELLED'] &&
+             data.qrPayload is string && data.qrPayload.size() >= 1 && data.qrPayload.size() <= 256 &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 2 &&
+             (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+             (!('senderUid' in data) || data.senderUid == null || (data.senderUid is string && data.senderUid.size() <= 128)) &&
+             (!('senderVpa' in data) || data.senderVpa == null || (data.senderVpa is string && data.senderVpa.size() <= 64)) &&
+             (!('settledTransactionId' in data) || data.settledTransactionId == null || (data.settledTransactionId is string && isValidId(data.settledTransactionId))) &&
+             isValidTimestamp(data.createdAt) &&
+             (data.expiresAt is int || data.expiresAt is float) && data.expiresAt > 0 &&
+             (!('settledAt' in data) || data.settledAt == null || isValidTimestamp(data.settledAt));
+    }
+
+    function isValidIdempotencyKey(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.state == 'SETTLED' &&
+             data.settlementType in ['DIRECT_QR', 'MESH_BRIDGE'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTransaction(data) {
+      return data.packetHash is string && isValidId(data.packetHash) &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.receiverUid is string && data.receiverUid.size() >= 1 && data.receiverUid.size() <= 128 &&
+             data.senderVpa is string && data.senderVpa.size() >= 3 && data.senderVpa.size() <= 64 &&
+             data.receiverVpa is string && data.receiverVpa.size() >= 3 && data.receiverVpa.size() <= 64 &&
+             data.senderVpa != data.receiverVpa &&
+             (data.amount is float || data.amount is int) && data.amount > 0.0 && data.amount <= 1000000.0 &&
+             data.currency == 'INR' &&
+             data.status == 'SETTLED' &&
+             data.settlementType in ['DIRECT_QR', 'MESH_BRIDGE'] &&
+             data.bridgeUid is string && data.bridgeUid.size() >= 1 && data.bridgeUid.size() <= 128 &&
+             data.bridgeLabel is string && data.bridgeLabel.size() >= 1 && data.bridgeLabel.size() <= 64 &&
+             data.hopCount is int && data.hopCount >= 0 && data.hopCount <= 64 &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 3 &&
+             (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+             (data.signedAt is int || data.signedAt is float) && data.signedAt > 0 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.transactionId is string && isValidId(data.transactionId) &&
+             data.accountVpa is string && data.accountVpa.size() >= 3 && data.accountVpa.size() <= 64 &&
+             data.direction in ['DEBIT', 'CREDIT'] &&
+             (data.amount is float || data.amount is int) && data.amount > 0.0 && data.amount <= 1000000.0 &&
+             (data.balanceAfter is float || data.balanceAfter is int) && data.balanceAfter >= 0.0 && data.balanceAfter <= 1000000.0 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBridgeUpload(data) {
+      return data.bridgeUid is string && data.bridgeUid.size() >= 1 && data.bridgeUid.size() <= 128 &&
+             data.packetHash is string && data.packetHash.size() >= 1 && data.packetHash.size() <= 128 &&
+             data.bridgeNodeLabel is string && data.bridgeNodeLabel.size() >= 1 && data.bridgeNodeLabel.size() <= 64 &&
+             data.hopCount is int && data.hopCount >= 0 && data.hopCount <= 64 &&
+             data.result in ['SETTLED', 'DUPLICATE_DROPPED', 'INVALID', 'REJECTED'] &&
+             (!('errorReason' in data) || data.errorReason == null || (data.errorReason is string && data.errorReason.size() <= 256)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // 1. Shared Mesh Network Key Config
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isValidId(configId) &&
+                       configId == 'mesh_network' &&
+                       !exists(/databases/$(database)/documents/app_config/mesh_network) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['publicKey', 'privateKey', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['publicKey', 'privateKey', 'createdByUid', 'createdAt']) &&
+                       isValidAppConfig(incoming());
+      allow update, delete: if false;
+    }
+
+    // 2. VPA Wallet Accounts
+    match /accounts/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(accountId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'vpa', 'holderName', 'balance', 'currency', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'vpa', 'holderName', 'balance', 'currency', 'status', 'lastTxId', 'createdAt', 'updatedAt']) &&
+                       isValidAccount(incoming()) &&
+                       incoming().balance <= 50000.0 &&
+                       incoming().status == 'ACTIVE';
+
+      allow update: if isSignedIn() &&
+                       isValidId(accountId) &&
+                       isValidAccount(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().vpa == existing().vpa &&
+                       incoming().currency == existing().currency &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           existing().ownerUid == request.auth.uid &&
+                           incoming().balance == existing().balance &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['holderName', 'status', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().status == 'ACTIVE' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt', 'lastTxId']) &&
+                           incoming().lastTxId is string &&
+                           isValidId(incoming().lastTxId) &&
+                           !exists(/databases/$(database)/documents/transactions/$(incoming().lastTxId)) &&
+                           existsAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)) &&
+                           (
+                             isDebitMatchingTx(existing(), incoming(), getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data) ||
+                             isCreditMatchingTx(existing(), incoming(), getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data)
+                           )
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    // 3. Payment Requests (QR Pay)
+    match /payment_requests/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId);
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       incoming().receiverUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().participantUids.size() == 1 &&
+                       incoming().participantUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll(['receiverUid', 'receiverAccountId', 'receiverVpa', 'receiverName', 'amount', 'currency', 'status', 'qrPayload', 'participantUids', 'createdAt', 'expiresAt']) &&
+                       incoming().keys().hasOnly(['receiverUid', 'receiverAccountId', 'receiverVpa', 'receiverName', 'amount', 'currency', 'note', 'status', 'qrPayload', 'participantUids', 'senderUid', 'senderVpa', 'settledTransactionId', 'createdAt', 'expiresAt', 'settledAt']) &&
+                       isValidPaymentRequest(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       isValidPaymentRequest(incoming()) &&
+                       existing().status == 'PENDING' &&
+                       incoming().receiverUid == existing().receiverUid &&
+                       incoming().receiverAccountId == existing().receiverAccountId &&
+                       incoming().receiverVpa == existing().receiverVpa &&
+                       incoming().amount == existing().amount &&
+                       incoming().currency == existing().currency &&
+                       incoming().qrPayload == existing().qrPayload &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           incoming().status == 'SETTLED' &&
+                           incoming().senderUid == request.auth.uid &&
+                           incoming().settledTransactionId is string &&
+                           isValidId(incoming().settledTransactionId) &&
+                           !exists(/databases/$(database)/documents/transactions/$(incoming().settledTransactionId)) &&
+                           existsAfter(/databases/$(database)/documents/transactions/$(incoming().settledTransactionId)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'senderUid', 'senderVpa', 'settledTransactionId', 'settledAt', 'participantUids'])
+                         ) ||
+                         (
+                           existing().receiverUid == request.auth.uid &&
+                           incoming().status in ['EXPIRED', 'CANCELLED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    // 4. Single-Settlement Idempotency Claims
+    match /idempotency_keys/{keyHash} {
+      allow get: if isSignedIn() && isValidId(keyHash);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(keyHash) &&
+                       !exists(/databases/$(database)/documents/idempotency_keys/$(keyHash)) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'state', 'settlementType', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'state', 'settlementType', 'createdAt']) &&
+                       isValidIdempotencyKey(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // 5. Settled Transactions
+    match /transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       !exists(/databases/$(database)/documents/idempotency_keys/$(incoming().packetHash)) &&
+                       existsAfter(/databases/$(database)/documents/idempotency_keys/$(incoming().packetHash)) &&
+                       incoming().bridgeUid == request.auth.uid &&
+                       request.auth.uid in incoming().participantUids &&
+                       (incoming().settlementType == 'MESH_BRIDGE' || incoming().senderUid == request.auth.uid) &&
+                       incoming().keys().hasAll(['packetHash', 'senderUid', 'receiverUid', 'senderVpa', 'receiverVpa', 'amount', 'currency', 'status', 'settlementType', 'bridgeUid', 'bridgeLabel', 'hopCount', 'participantUids', 'signedAt', 'createdAt']) &&
+                       incoming().keys().hasOnly(['packetHash', 'senderUid', 'receiverUid', 'senderVpa', 'receiverVpa', 'amount', 'currency', 'status', 'settlementType', 'bridgeUid', 'bridgeLabel', 'hopCount', 'participantUids', 'signedAt', 'createdAt']) &&
+                       isValidTransaction(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // 6. Double-Entry Ledger Entries
+    match /ledger_entries/{entryId} {
+      allow get, list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(entryId) &&
+                       existsAfter(/databases/$(database)/documents/transactions/$(incoming().transactionId)) &&
+                       incoming().keys().hasAll(['ownerUid', 'transactionId', 'accountVpa', 'direction', 'amount', 'balanceAfter', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'transactionId', 'accountVpa', 'direction', 'amount', 'balanceAfter', 'createdAt']) &&
+                       isValidLedgerEntry(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // 7. Bridge Upload Audit Events
+    match /bridge_uploads/{uploadId} {
+      allow get, list: if isSignedIn() && existing().bridgeUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(uploadId) &&
+                       incoming().bridgeUid == request.auth.uid &&
+                       incoming().keys().hasAll(['bridgeUid', 'packetHash', 'bridgeNodeLabel', 'hopCount', 'result', 'createdAt']) &&
+                       incoming().keys().hasOnly(['bridgeUid', 'packetHash', 'bridgeNodeLabel', 'hopCount', 'result', 'errorReason', 'createdAt']) &&
+                       isValidBridgeUpload(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}

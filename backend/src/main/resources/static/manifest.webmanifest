@@ -1,0 +1,12 @@
+{
+  "name": "UPI Offline Mesh Pay",
+  "short_name": "MeshPay",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#0f766e",
+  "description": "Offline mesh payment packet relay and settlement demo.",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

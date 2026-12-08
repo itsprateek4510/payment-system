@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MeshPay</string>
+    <string name="nav_dashboard">Home</string>
+    <string name="nav_pay">Scan &amp; Pay</string>
+    <string name="nav_mesh">Mesh Relay</string>
+    <string name="nav_ledger">Activity</string>
+    <string name="mesh_title">Offline Mesh Relay</string>
+    <string name="pay_title">Scan &amp; Pay</string>
+    <string name="ledger_title">Ledger &amp; Account</string>
+    <string name="notif_channel_name">Mesh Relay Service</string>
+    <string name="notif_channel_desc">Keeps offline peer discovery and store-and-forward packet relay active.</string>
+</resources>
